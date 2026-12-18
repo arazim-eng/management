@@ -551,7 +551,7 @@ async function runAgent() {
   return { ok: !hadError, results };
 }
 
-// Only the hourly GitHub Action may start a run: x-cron-key = FUNCTIONS_CRON_KEY (see
+// Only the hourly callers (pg_cron payment-agent-hourly + the GitHub Action) may start a run: x-cron-key = FUNCTIONS_CRON_KEY (see
 // ../_shared/machine-gate.ts). The anon key alone no longer spends Anthropic money / writes the DB.
 Deno.serve(machineOnlyHandler({
   fn: "payment-agent",

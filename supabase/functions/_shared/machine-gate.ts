@@ -1,5 +1,5 @@
-// Gate for functions that ONLY machines call (GitHub Actions schedule / pg_cron): payment-agent,
-// weekly-report. No browser and no person calls them, so there is no CORS and no user login path:
+// Gate for functions that ONLY machines call: payment-agent (pg_cron payment-agent-hourly + GitHub
+// Actions), weekly-report (GitHub Actions only). No browser and no person calls them, so there is no CORS and no user login path:
 // the request must carry x-cron-key = FUNCTIONS_CRON_KEY (constant-time compare), else 401/503
 // and `run` is never invoked. Pure — tested by test/scheduled-functions.test.mjs.
 

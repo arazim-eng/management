@@ -217,3 +217,17 @@ test('GitHub workflows send x-cron-key from the repo secret', () => {
     assert.match(y, /x-cron-key: \$FUNCTIONS_CRON_KEY/);
   }
 });
+
+test('cron migration re-points BOTH pg_cron jobs to the Vault key, keeps schedules, leaves invoices-sync alone', () => {
+  const sql = readFileSync(fileURLToPath(new URL('../supabase/migrations/20261218_functions_cron_key.sql', import.meta.url)), 'utf8');
+  const code = sql.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
+  for (const [job, fn] of [['payment-agent-hourly', 'payment-agent'], ['handler-weekly-sunday', 'handler-weekly']]) {
+    const block = code.slice(code.indexOf(`jobname = '${job}'),`));
+    assert.ok(block.length < code.length, `alter_job for ${job}`);
+    assert.match(block.slice(0, 900), new RegExp(`functions/v1/${fn}'`));
+    assert.match(block.slice(0, 900), /'x-cron-key', \(select decrypted_secret from vault\.decrypted_secrets where name = 'functions_cron_key'\)/);
+  }
+  assert.doesNotMatch(code, /schedule\s*:=/);
+  assert.doesNotMatch(code, /invoices-sync/);
+  assert.match(code, /expected exactly one cron job named/);
+});
