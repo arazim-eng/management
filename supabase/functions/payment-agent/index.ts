@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { machineOnlyHandler } from "../_shared/machine-gate.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -550,11 +551,15 @@ async function runAgent() {
   return { ok: !hadError, results };
 }
 
-Deno.serve(() => {
-  // Run in the background; return to the caller (GitHub Action) right away.
-  EdgeRuntime.waitUntil(runAgent());
-  return new Response(JSON.stringify({ ok: true, started: true }), {
-    status: 202,
-    headers: { "Content-Type": "application/json" }
-  });
-});
+// Only the hourly GitHub Action may start a run: x-cron-key = FUNCTIONS_CRON_KEY (see
+// ../_shared/machine-gate.ts). The anon key alone no longer spends Anthropic money / writes the DB.
+Deno.serve(machineOnlyHandler({
+  fn: "payment-agent",
+  env: (name) => Deno.env.get(name),
+  fetch: (...args) => fetch(...args),
+  run: async () => {
+    // Run in the background; return to the caller (GitHub Action) right away.
+    EdgeRuntime.waitUntil(runAgent());
+    return { status: 202, body: { ok: true, started: true } };
+  },
+}));

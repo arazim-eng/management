@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { machineOnlyHandler } from "../_shared/machine-gate.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -307,20 +308,19 @@ function buildReport(projects: any[], invoices: any[]): string {
 </div></body></html>`;
 }
 
-Deno.serve(async () => {
-  try {
+// Only the Sunday GitHub Action may send the report: x-cron-key = FUNCTIONS_CRON_KEY
+// (see ../_shared/machine-gate.ts). Errors still come back as 200 { ok:false, error } as before.
+Deno.serve(machineOnlyHandler({
+  fn: "weekly-report",
+  env: (name) => Deno.env.get(name),
+  fetch: (...args) => fetch(...args),
+  run: async () => {
     const token = await getAzureToken();
     const { projects, invoices } = await getData();
     const html = buildReport(projects, invoices);
     const now = new Date();
     const subject = `דוח שבועי ארזים הנדסה — ${now.toLocaleDateString("he-IL")}`;
     await sendEmail(token, subject, html);
-    return new Response(JSON.stringify({ ok: true, message: "דוח נשלח בהצלחה" }), {
-      headers: { "Content-Type": "application/json" }
-    });
-  } catch (err: any) {
-    return new Response(JSON.stringify({ ok: false, error: err.message }), {
-      headers: { "Content-Type": "application/json" }
-    });
-  }
-});
+    return { body: { ok: true, message: "דוח נשלח בהצלחה" } };
+  },
+}));

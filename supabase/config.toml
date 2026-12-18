@@ -21,6 +21,14 @@ entrypoint = "./functions/weekly-report/index.ts"
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/weekly-report/*.html" ]
 
+[functions.handler-weekly]
+enabled = true
+# verify_jwt stays on as an outer layer only — the public anon key passes it. The real check is in
+# handler.ts: pg_cron sends x-cron-key (FUNCTIONS_CRON_KEY); the app button needs a signed-in team member.
+verify_jwt = true
+import_map = "./functions/handler-weekly/deno.json"
+entrypoint = "./functions/handler-weekly/index.ts"
+
 [functions.debt-mail]
 enabled = true
 verify_jwt = true
