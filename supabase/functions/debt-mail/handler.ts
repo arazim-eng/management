@@ -13,6 +13,12 @@
 //      evaluated by PostgREST on the user's own token — false ⇒ 403, check failed ⇒ 503 (fail closed)
 // Recipients: one of the OFFICE addresses or an email that already exists in the `handlers` table.
 
+import {
+  authenticateCaller, allowedOrigins as sharedAllowedOrigins, isAllowedOrigin as sharedIsAllowedOrigin,
+  corsHeaders as sharedCorsHeaders,
+} from "../_shared/caller-auth.ts";
+import type { Deps } from "../_shared/caller-auth.ts";
+
 export const SENDER = "moshe@arazim-eng.co.il";
 export const OFFICE = ["moshe@arazim-eng.co.il", "office@arazim-eng.co.il"];
 
@@ -22,91 +28,16 @@ export const MAX_SUBJECT = 300;            // chars
 export const MAX_HTML = 2_000_000;         // chars per message (Graph's sendMail request limit is ~4MB)
 export const MAX_BODY = 10_000_000;        // chars for the whole request
 
-const DEFAULT_ORIGINS = ["https://arazim-eng.github.io"];
-const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
 const EMAIL = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/;
+const ORIGINS_VAR = "DEBT_MAIL_ALLOWED_ORIGINS";
 
-export type Deps = {
-  env: (name: string) => string | undefined;
-  fetch: typeof fetch;
-  log?: (line: string) => void;
-};
-
-export type Caller = { id: string; email: string };
-type AuthResult = { ok: true; caller: Caller } | { ok: false; status: number; error: string };
-
-export function allowedOrigins(env: Deps["env"]): string[] {
-  const raw = (env("DEBT_MAIL_ALLOWED_ORIGINS") || "").split(",").map((s) => s.trim().replace(/\/+$/, "")).filter(Boolean);
-  return raw.length ? raw : DEFAULT_ORIGINS;
-}
-
-export function isAllowedOrigin(origin: string | null, env: Deps["env"]): boolean {
-  if (!origin) return false;
-  return allowedOrigins(env).includes(origin) || LOCAL_ORIGIN.test(origin);
-}
-
-function corsHeaders(origin: string | null, env: Deps["env"]): Record<string, string> {
-  const h: Record<string, string> = {
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Vary": "Origin",
-  };
-  if (origin && isAllowedOrigin(origin, env)) h["Access-Control-Allow-Origin"] = origin;
-  return h;
-}
-
-/** Decodes (does NOT verify) a JWT payload — only used to reject the anon/service keys early. */
-export function jwtClaims(token: string): Record<string, unknown> | null {
-  const parts = token.split(".");
-  if (parts.length !== 3) return null;
-  try {
-    const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(parts[1].length / 4) * 4, "=");
-    const claims = JSON.parse(atob(b64));
-    return claims && typeof claims === "object" ? claims : null;
-  } catch {
-    return null;
-  }
-}
-
-export function bearerToken(req: Request): string {
-  const m = /^Bearer\s+(\S+)$/i.exec(req.headers.get("authorization") || "");
-  return m ? m[1] : "";
-}
-
-/** Who is calling? Signed-in team member, or a 401/403/503 reason. Fails closed on any doubt. */
-export async function authenticateCaller(req: Request, deps: Deps): Promise<AuthResult> {
-  const token = bearerToken(req);
-  if (!token) return { ok: false, status: 401, error: "unauthorized" };
-  const claims = jwtClaims(token);
-  if (!claims || claims.role !== "authenticated" || !claims.sub) return { ok: false, status: 401, error: "unauthorized" };
-
-  const url = deps.env("SUPABASE_URL");
-  const apikey = deps.env("SUPABASE_ANON_KEY") || deps.env("SUPABASE_SERVICE_ROLE_KEY");
-  if (!url || !apikey) return { ok: false, status: 503, error: "auth not configured" };
-
-  let user: { id?: string; email?: string } | null = null;
-  try {
-    const res = await deps.fetch(`${url}/auth/v1/user`, { headers: { apikey, Authorization: `Bearer ${token}` } });
-    if (res.ok) user = await res.json();
-  } catch { /* network error ⇒ treated as not authenticated */ }
-  if (!user?.id || user.id !== claims.sub || !user.email) return { ok: false, status: 401, error: "unauthorized" };
-
-  // Team membership — the same function the RLS policies use, evaluated on the user's own token.
-  let member: unknown = null;
-  try {
-    const res = await deps.fetch(`${url}/rest/v1/rpc/is_team_member`, {
-      method: "POST",
-      headers: { apikey, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: "{}",
-    });
-    if (!res.ok) return { ok: false, status: 503, error: "authorization check failed" };
-    member = await res.json();
-  } catch {
-    return { ok: false, status: 503, error: "authorization check failed" };
-  }
-  if (member !== true) return { ok: false, status: 403, error: "forbidden" };
-  return { ok: true, caller: { id: user.id, email: String(user.email).toLowerCase() } };
-}
+// Caller check (signed-in team member) and CORS live in ../_shared/caller-auth.ts — shared with
+// handler-weekly. Re-exported so existing imports keep working.
+export { jwtClaims, authenticateCaller } from "../_shared/caller-auth.ts";
+export type { Deps, Caller } from "../_shared/caller-auth.ts";
+export const allowedOrigins = (env: Deps["env"]) => sharedAllowedOrigins(env, ORIGINS_VAR);
+export const isAllowedOrigin = (origin: string | null, env: Deps["env"]) => sharedIsAllowedOrigin(origin, env, ORIGINS_VAR);
+const corsHeaders = (origin: string | null, env: Deps["env"]) => sharedCorsHeaders(origin, env, ORIGINS_VAR);
 
 async function allowedRecipients(deps: Deps): Promise<Set<string>> {
   const url = deps.env("SUPABASE_URL")!;

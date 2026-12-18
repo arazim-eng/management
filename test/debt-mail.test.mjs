@@ -5,17 +5,9 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { pathToFileURL, fileURLToPath } from 'node:url';
-import { stripTypeScriptTypes } from 'node:module';
+import { loadFunctionModule } from './_load-ts.mjs';
 
-const SRC = fileURLToPath(new URL('../supabase/functions/debt-mail/handler.ts', import.meta.url));
-const dir = mkdtempSync(join(tmpdir(), 'debt-mail-'));
-const out = join(dir, 'handler.mjs');
-writeFileSync(out, stripTypeScriptTypes(readFileSync(SRC, 'utf8')));
-const { createHandler, jwtClaims } = await import(pathToFileURL(out).href);
+const { createHandler, jwtClaims } = await loadFunctionModule('debt-mail/handler.ts');
 
 const SB = 'https://project.supabase.test';
 const ORIGIN = 'https://arazim-eng.github.io';
