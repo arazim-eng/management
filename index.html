@@ -173,7 +173,7 @@ tfoot td{padding:8px 12px;font-size:13px;font-weight:700;background:#faf8f5;bord
   <div id="view"></div>
 </div>
 </div>
-<div id="mbg" onclick="bgx(event)"><div class="modal" id="modal" onclick="event.stopPropagation()"></div></div>
+<div id="mbg" onmousedown="bgd(event)" ontouchstart="bgd(event)" onclick="bgx(event)"><div class="modal" id="modal" onclick="event.stopPropagation()"></div></div>
 <div id="login-bg" style="display:none;position:fixed;inset:0;background:#eeece8;z-index:1000;align-items:center;justify-content:center">
   <div style="background:#fff;border:1px solid #ddd;border-radius:14px;padding:32px;width:340px;max-width:calc(100vw - 30px);box-shadow:0 8px 40px rgba(0,0,0,.1)">
     <div style="font-size:18px;font-weight:700;color:#1860a8;text-align:center">ארזים הנדסה</div>
@@ -594,7 +594,7 @@ function vProj(){
   }
   h+='</tbody>'+(ps.length?'<tfoot><tr><td colspan="5">סה"כ '+ps.length+'</td><td style="color:#1860a8">'+fc(totSup)+'</td><td style="color:#834e0a;font-size:12px">חשב\' מס: '+fc(totSub)+'</td><td colspan="2"></td></tr></tfoot>':'')+'</table></div>';return h;
 }
-function sf(k,v){D.f[k]=v;if(k==='cl'&&D.f.dp){var ok=false;for(var i=0;i<D.projects.length;i++){var p=D.projects[i];if((!v||p.client_id===v)&&deptNameOf(p)===D.f.dp){ok=true;break;}}if(!ok)D.f.dp='';}document.getElementById('view').innerHTML=vProj();bdg();}
+function sf(k,v){D.f[k]=v;if(k==='cl'&&D.f.dp){var ok=false;for(var i=0;i<D.projects.length;i++){var p=D.projects[i];if((!v||p.client_id===v)&&deptNameOf(p)===D.f.dp){ok=true;break;}}if(!ok)D.f.dp='';}var _a=document.activeElement,_isq=_a&&_a.tagName==='INPUT'&&_a.type==='text'&&k==='q',_pos=_isq?_a.selectionStart:0;document.getElementById('view').innerHTML=vProj();bdg();if(_isq){var _n=document.querySelector('#view .fbar input[type=text]');if(_n){_n.focus();try{_n.setSelectionRange(_pos,_pos);}catch(e){}}}}
 function cf(){D.f={cl:'',st:'',en:'',yr:'',q:'',hn:'',dp:''};go('projects');}
 /* ── INVOICES ── */
 function vInv(){
@@ -1373,7 +1373,9 @@ function dbtMailHandlers(){
 /* ── MODAL UTILS ── */
 function showM(html){document.getElementById('modal').innerHTML=html;document.getElementById('mbg').classList.add('open');}
 function closeM(){document.getElementById('mbg').classList.remove('open');}
-function bgx(evt){if(evt.target===document.getElementById('mbg'))closeM();}
+var _bgDown=false;
+function bgd(evt){_bgDown=(evt.target===document.getElementById('mbg'));}
+function bgx(evt){var ok=_bgDown;_bgDown=false;if(ok&&evt.target===document.getElementById('mbg'))closeM();}
 /* ── PROJECT MODAL ── */
 function dOpts(cid,selId){var a=DP[cid]||[],r='',oth=isOtherDept(selId);for(var i=0;i<a.length;i++){var on=(a[i].id===selId)||(a[i].id==='other'&&oth);r+='<option value="'+a[i].id+'"'+(on?' selected':'')+'>'+ex(a[i].name)+'</option>';}return r;}
 function onCC(cid){document.getElementById('p-d').innerHTML=dOpts(cid,'');var c=gc(cid);if(c.ent)document.getElementById('p-en').value=c.ent;var w=document.getElementById('p-cco-wrap');if(w)w.style.display=cid==='other'?'flex':'none';onDeptChange();}
